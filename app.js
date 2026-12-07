@@ -33,6 +33,48 @@
     return st === 'In Use' ? 'Active (In Use)' : st || 'Unknown';
   }
 
+  function formatInr(amount) {
+    if (amount === undefined || amount === null || amount === '') return '—';
+    var num = Number(amount);
+    if (!isFinite(num)) return String(amount);
+    try {
+      return new Intl.NumberFormat('en-IN', {
+        style: 'currency',
+        currency: 'INR',
+        maximumFractionDigits: 2,
+      }).format(num);
+    } catch (e) {
+      return '₹' + num;
+    }
+  }
+
+  function makePeripheralBox(title, p) {
+    var box = el('div', 'tile');
+    if (p && p.c === 'Need Replacement') {
+      box.style.background = '#fff7ed';
+      box.style.borderColor = '#fdba74';
+    }
+    box.appendChild(el('div', 'tile-label', title));
+
+    if (!p) {
+      box.appendChild(el('div', 'tile-val', 'Not Included'));
+      return box;
+    }
+
+    var headline = [p.b || '—', p.c || 'Active'].join(' • ');
+    box.appendChild(el('div', 'tile-val', headline));
+
+    var subParts = [];
+    if (p.pd) subParts.push('Purchased: ' + p.pd);
+    if (p.we) subParts.push('Warranty: ' + p.we);
+    if (subParts.length > 0) {
+      var sub = el('div', 'tile-label', subParts.join(' • '));
+      sub.style.marginTop = '4px';
+      box.appendChild(sub);
+    }
+    return box;
+  }
+
   function renderAsset(data) {
     root.replaceChildren();
 
@@ -81,6 +123,19 @@
     topCard.appendChild(banner);
     root.appendChild(topCard);
 
+    // Asset Overview
+    var idCard = el('div', 'card');
+    idCard.appendChild(el('h2', 'section-title', 'Device Identity'));
+    var idGrid = el('div', 'grid');
+    idGrid.appendChild(makeTile('Asset ID', data.id));
+    idGrid.appendChild(makeTile('Category', categoryLabel(data.c)));
+    idGrid.appendChild(makeTile('Brand', data.b));
+    idGrid.appendChild(makeTile('Model Name', data.m));
+    if (data.sn) idGrid.appendChild(makeTile('Serial Number', data.sn));
+    idGrid.appendChild(makeTile('Ownership', data.o || 'Office'));
+    idCard.appendChild(idGrid);
+    root.appendChild(idCard);
+
     // Assigned Employee, Department & Location
     var assignCard = el('div', 'card');
     assignCard.appendChild(
@@ -113,27 +168,15 @@
       root.appendChild(specCard);
     }
 
-    // Peripherals (Keyboard / Mouse)
-    if (data.kb || data.ms) {
+    // Keyboard & Mouse Details (for Computers & Laptops)
+    if (data.c === 'COMPUTER' || data.c === 'LAPTOP' || data.kb || data.ms) {
       var perCard = el('div', 'card');
-      perCard.appendChild(el('h2', 'section-title', 'Keyboard & Mouse'));
+      perCard.appendChild(
+        el('h2', 'section-title', 'Keyboard & Mouse Details')
+      );
       var perGrid = el('div', 'grid');
-      if (data.kb) {
-        perGrid.appendChild(
-          makeTile(
-            'Keyboard',
-            [data.kb.b, data.kb.c].filter(Boolean).join(' • ')
-          )
-        );
-      }
-      if (data.ms) {
-        perGrid.appendChild(
-          makeTile(
-            'Mouse',
-            [data.ms.b, data.ms.c].filter(Boolean).join(' • ')
-          )
-        );
-      }
+      perGrid.appendChild(makePeripheralBox('Keyboard', data.kb));
+      perGrid.appendChild(makePeripheralBox('Mouse', data.ms));
       perCard.appendChild(perGrid);
       root.appendChild(perCard);
     }
@@ -162,14 +205,19 @@
       root.appendChild(swCard);
     }
 
-    // Purchase & Warranty
-    if (data.pd || data.we || data.nt) {
+    // Purchase, Vendor & Warranty
+    if (data.pd || data.pp !== undefined || data.vn || data.we || data.nt || data.ua) {
       var metaCard = el('div', 'card');
-      metaCard.appendChild(el('h2', 'section-title', 'Purchase & Notes'));
+      metaCard.appendChild(
+        el('h2', 'section-title', 'Purchase, Warranty & Notes')
+      );
       var metaGrid = el('div', 'grid');
-      if (data.pd) metaGrid.appendChild(makeTile('Purchase Date', data.pd));
-      if (data.we) metaGrid.appendChild(makeTile('Warranty Expiry', data.we));
-      if (data.nt) metaGrid.appendChild(makeTile('Notes', data.nt));
+      metaGrid.appendChild(makeTile('Vendor Name', data.vn));
+      metaGrid.appendChild(makeTile('Purchase Date', data.pd));
+      metaGrid.appendChild(makeTile('Purchase Price (INR)', formatInr(data.pp)));
+      metaGrid.appendChild(makeTile('Warranty Expiry', data.we));
+      if (data.ua) metaGrid.appendChild(makeTile('Last Updated', data.ua));
+      if (data.nt) metaGrid.appendChild(makeTile('Notes / Remarks', data.nt));
       metaCard.appendChild(metaGrid);
       root.appendChild(metaCard);
     }
@@ -202,6 +250,10 @@
         dep: 'Software',
         loc: 'First Floor',
         rm: 'Room 201',
+        pd: '2026-01-10',
+        pp: 55000,
+        vn: 'Apex IT Solutions',
+        we: '2029-01-10',
         sp: [
           ['Processor (CPU)', 'AMD Ryzen 7'],
           ['Generation', 'Ryzen 7000 Series'],
@@ -209,8 +261,14 @@
           ['Storage / ROM', '512GB NVMe SSD'],
           ['Operating System', 'Windows 11 Pro'],
         ],
-        kb: { b: 'Logitech', c: 'Active' },
-        ms: { b: 'Dell', c: 'Active' },
+        kb: {
+          inc: true,
+          b: 'Logitech',
+          c: 'Active',
+          pd: '2026-01-10',
+          we: '2027-01-10',
+        },
+        ms: { inc: true, b: 'Dell', c: 'Active' },
         sw: [
           ['Antigravity', 1],
           ['VS Code', 1],
